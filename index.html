@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Label Remote</title>
+<style>
+  :root {
+    --bg: #f4f5f2; --card: #ffffff; --ink: #15181a; --quiet: #5b6166; --line: #d6d9d4;
+    --brand: #14532d; --brand-ink: #ffffff; --accent: #e7f3ea;
+    --ok: #15803d; --ok-bg: #e8f6ec; --bad: #b42318; --bad-bg: #fdecea; --warn-bg: #fff6dd; --warn: #8a5a00;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1311; --card: #181d1a; --ink: #eef1ee; --quiet: #9aa39d; --line: #2c342f;
+      --brand: #22c55e; --brand-ink: #062712; --accent: #16301f;
+      --ok: #4ade80; --ok-bg: #12301d; --bad: #f87171; --bad-bg: #3a1414; --warn-bg: #33270b; --warn: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+  h1 { font-size: 21px; margin: 0; letter-spacing: -0.01em; }
+  .pill { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); color: var(--quiet); white-space: nowrap; }
+  .pill.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; margin-bottom: 14px; }
+  .banner { border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; font-size: 15px; }
+  .banner.bad { background: var(--bad-bg); color: var(--bad); }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--quiet);
+    text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 6px; }
+  input { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1.5px solid var(--line);
+    border-radius: 10px; padding: 12px 14px; min-height: 50px; }
+  input:focus { outline: none; border-color: var(--brand); }
+  input.po { font-size: 34px; font-weight: 700; letter-spacing: 0.08em; text-align: center;
+    font-variant-numeric: tabular-nums; padding: 10px; }
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .hint { font-size: 14px; color: var(--quiet); margin-top: 6px; min-height: 20px; }
+  .hint.bad { color: var(--bad); }
+  .row { display: flex; gap: 10px; margin-bottom: 14px; }
+  .row > * { flex: 1; margin-bottom: 0; }
+  .seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .seg.two { grid-template-columns: 1fr 1fr; }
+  #ggFields, #recvFields { margin-bottom: 14px; }
+  .seg button { min-height: 50px; font: 600 18px/1 system-ui, sans-serif; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .stepper { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; }
+  .stepper button { min-height: 56px; font: 700 28px/1 system-ui, sans-serif; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--ink); }
+  .stepper input { text-align: center; font-size: 28px; font-weight: 700; }
+  .btn { display: block; width: 100%; min-height: 58px; border: 0; border-radius: 12px; font: 700 19px/1 system-ui, sans-serif;
+    background: var(--brand); color: var(--brand-ink); cursor: pointer; }
+  .btn.secondary { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); font-weight: 600; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .link { background: none; border: 0; color: var(--quiet); text-decoration: underline; font-family: inherit;
+    font-size: 14px; padding: 10px 0 0; cursor: pointer; }
+  .result { border-radius: var(--radius); padding: 16px; margin-bottom: 14px; display: none; }
+  .result.show { display: block; }
+  .result.ok { background: var(--ok-bg); color: var(--ok); }
+  .result.bad { background: var(--bad-bg); color: var(--bad); }
+  .result .big { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .result .group { display: inline-block; margin-top: 8px; font-size: 15px; font-weight: 700; padding: 4px 10px;
+    border-radius: 8px; background: var(--card); color: var(--ink); }
+  details summary { cursor: pointer; font-weight: 600; color: var(--quiet); font-size: 15px; padding: 2px 0; }
+  details[open] summary { margin-bottom: 12px; }
+  ol.history { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+  ol.history li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  ol.history li:first-child { border-top: 0; }
+  ol.history .t { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .fail { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Label Remote</h1>
+    <span id="conn" class="pill">Not connected</span>
+  </header>
+
+  <div id="unsupported" class="banner bad" hidden></div>
+
+  <section class="card" id="setup">
+    <details id="setupDetails">
+      <summary id="setupSummary">Your name and pairing</summary>
+      <div class="field">
+        <label for="who">Your name</label>
+        <input id="who" autocomplete="name" maxlength="32" placeholder="First and last name">
+      </div>
+      <div class="field">
+        <label>Station pairing</label>
+        <div class="hint" id="pairInfo">Not paired. At the station, run Label_Bridge --pair with this phone's name, then scan the code with this phone's camera.</div>
+        <button class="link" id="unpairBtn" type="button" hidden>Forget this pairing</button>
+      </div>
+      <div class="field">
+        <label for="template">Template line</label>
+        <input id="template" maxlength="40" placeholder="CUSTOM INK">
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="field" id="routeField" hidden>
+      <label>Send by</label>
+      <div class="seg two" id="routes">
+        <button type="button" data-route="relay" aria-pressed="false">Internet</button>
+        <button type="button" data-route="bluetooth" aria-pressed="false">Bluetooth</button>
+      </div>
+    </div>
+    <button class="btn secondary" id="connectBtn" type="button">Connect to station</button>
+    <button class="link" id="connectAllBtn" type="button">Station not listed? Show all nearby devices</button>
+    <div class="hint" id="stationInfo"></div>
+  </section>
+
+  <div id="result" class="result" role="status" aria-live="polite"></div>
+
+  <section class="card">
+    <div class="field">
+      <label>Label type</label>
+      <div class="seg two" id="kinds">
+        <button type="button" data-kind="receiving" aria-pressed="true">Receiving</button>
+        <button type="button" data-kind="gg" aria-pressed="false">G&amp;G in-house</button>
+      </div>
+    </div>
+    <div id="ggFields" hidden>
+      <div class="field">
+        <label for="so">Sales order (SO#)</label>
+        <input id="so" class="po" inputmode="numeric" maxlength="24" autocomplete="off" placeholder="SO number">
+      </div>
+      <div class="field">
+        <label for="orderType">Order type</label>
+        <input id="orderType" maxlength="40" placeholder="e.g. Screenprinting, Order">
+      </div>
+      <div class="field">
+        <label for="rep">Sales rep</label>
+        <input id="rep" maxlength="40" placeholder="Optional">
+      </div>
+    </div>
+    <div id="recvFields">
+    <div class="field">
+      <label for="po">PO number</label>
+      <input id="po" class="po" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="00000000">
+      <div class="hint" id="poHint">8 digits, from the vendor label</div>
+    </div>
+    <div class="field">
+      <label>Shipment part</label>
+      <div class="seg" id="parts">
+        <button type="button" data-part="" aria-pressed="true">None</button>
+        <button type="button" data-part="A" aria-pressed="false">A</button>
+        <button type="button" data-part="B" aria-pressed="false">B</button>
+        <button type="button" data-part="C" aria-pressed="false">C</button>
+        <button type="button" data-part="D" aria-pressed="false">D</button>
+        <button type="button" data-part="E" aria-pressed="false">E</button>
+      </div>
+    </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="count" id="countLabel">Cases in this set</label>
+        <div class="stepper">
+          <button type="button" id="minus" aria-label="One fewer">&minus;</button>
+          <input id="count" inputmode="numeric" maxlength="2" value="1" aria-label="Cases">
+          <button type="button" id="plus" aria-label="One more">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="date">Label date</label>
+      <input id="date" inputmode="numeric" maxlength="10" placeholder="M/D/YYYY">
+    </div>
+    <button class="btn" id="printBtn" type="button" disabled>Print labels</button>
+  </section>
+
+  <section class="card">
+    <details open>
+      <summary>Sent from this phone</summary>
+      <ol class="history" id="history"><li><span class="t">Nothing yet</span></li></ol>
+    </details>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- Must match src/label_printer/bridge_protocol.py ----------------------------
+const PROTOCOL_VERSION = 2;
+const ENVELOPE_VERSION = 2;
+const SERVICE_UUID  = "67ef6476-65c8-43d8-b5f4-898287355464";
+const REQUEST_UUID  = "35a75690-9341-4d34-aedd-8faf31543b57";
+const RESPONSE_UUID = "604c915b-7caa-4cff-bb26-131d879edeb7";
+const FRAME_SIZE = 20, FRAME_PAYLOAD = FRAME_SIZE - 2, LAST_FLAG = 0x80;
+const REPLY_TIMEOUT_MS = 20000;
+
+function splitFrames(bytes, number) {
+  const frames = [];
+  const count = Math.max(1, Math.ceil(bytes.length / FRAME_PAYLOAD));
+  if (count > 128) throw new Error("Message too long");
+  for (let i = 0; i < count; i++) {
+    const chunk = bytes.subarray(i * FRAME_PAYLOAD, (i + 1) * FRAME_PAYLOAD);
+    const frame = new Uint8Array(2 + chunk.length);
+    frame[0] = number & 0xff;
+    frame[1] = i | (i === count - 1 ? LAST_FLAG : 0);
+    frame.set(chunk, 2);
+    frames.push(frame);
+  }
+  return frames;
+}
+
+class Reassembler {
+  constructor() { this.parts = new Map(); }
+  feed(frame) {
+    if (frame.length < 2 || frame.length > FRAME_SIZE) return null;
+    const number = frame[0], flags = frame[1], index = flags & ~LAST_FLAG;
+    if (index === 0) this.parts.set(number, []);
+    const parts = this.parts.get(number);
+    if (!parts || parts.length !== index) { this.parts.delete(number); return null; }
+    parts.push(frame.slice(2));
+    if (!(flags & LAST_FLAG)) return null;
+    this.parts.delete(number);
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const out = new Uint8Array(total);
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+}
+
+function groupFor(po) {
+  if (!/^\d{5}/.test(po)) return "";
+  const d = Number(po[4]);
+  return d <= 2 ? "0-2" : d <= 5 ? "3-5" : "6-9";
+}
+
+// ---- Sealed envelopes: must match src/label_printer/envelope.py ------------------
+// AES-256-GCM with this phone's own key. The station id, key id, request id and
+// direction are readable (a relay needs them to deliver) and bound into the seal.
+function b64(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unb64(text) {
+  const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function boundParts(st, kid, id, dir) {
+  return new TextEncoder().encode(JSON.stringify(["label-printer", ENVELOPE_VERSION, st, kid, id, dir]));
+}
+async function aesKey(keyBytes) {
+  return crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function sealEnvelope(keyBytes, st, kid, id, dir, messageBytes, nonce) {
+  nonce = nonce || crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: nonce, additionalData: boundParts(st, kid, id, dir) },
+    await aesKey(keyBytes), messageBytes));
+  return new TextEncoder().encode(JSON.stringify(
+    { v: ENVELOPE_VERSION, st, kid, id, dir, n: b64(nonce), c: b64(sealed) }));
+}
+// Returns the opened message, or null if the envelope is not this phone's to open.
+async function openEnvelope(data, keyBytes, st, kid, dir) {
+  if (!data || data.v !== ENVELOPE_VERSION || data.st !== st || data.kid !== kid || data.dir !== dir) return null;
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: unb64(data.n), additionalData: boundParts(data.st, data.kid, data.id, dir) },
+      await aesKey(keyBytes), unb64(data.c)));
+  } catch { return null; }
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { splitFrames, Reassembler, groupFor, b64, unb64, sealEnvelope, openEnvelope };
+}
+// ---------------------------------------------------------------------------------
+
+if (typeof document !== "undefined") {
+  const $ = (id) => document.getElementById(id);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const store = {
+    get(k, d = "") { try { return localStorage.getItem("labelRemote." + k) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("labelRemote." + k, v); } catch { /* private mode */ } },
+  };
+
+  const state = { device: null, req: null, resp: null, number: Math.floor(Math.random() * 256),
+                  waiters: new Map(), part: "", kind: "receiving", busy: false, history: [] };
+  const reasm = new Reassembler();
+
+  // ---- pairing: the key arrives once, in the address after '#', from the station's QR
+  // code. Browsers never send that part to any server. It is kept on this phone only.
+  function loadPairing() {
+    try { const p = JSON.parse(store.get("pairing", "")); return p && p.s && p.k && p.key ? p : null; }
+    catch { return null; }
+  }
+  state.pairing = loadPairing();
+  if (location.hash.startsWith("#pair=")) {
+    try {
+      const p = JSON.parse(dec.decode(unb64(location.hash.slice(6))));
+      if (p.v !== 1 || !/^[0-9a-f]{8}$/.test(p.s) || !p.k || unb64(p.key).length !== 32) throw new Error("bad");
+      store.set("pairing", JSON.stringify(p));
+      state.pairing = p;
+      state.justPaired = true;
+    } catch { state.pairError = true; }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  $("unpairBtn").onclick = () => {
+    store.set("pairing", ""); state.pairing = null; showPairing(); setRoute(state.route);
+  };
+  function showPairing() {
+    const p = state.pairing;
+    $("pairInfo").textContent = p
+      ? `Paired with ${p.n || "station " + p.s} as "${p.p || "this phone"}".`
+      : "Not paired. At the station, run Label_Bridge --pair with this phone's name, then scan the code with this phone's camera.";
+    $("unpairBtn").hidden = !p;
+  }
+  showPairing();
+
+  // ---- setup fields, remembered on this phone only
+  for (const id of ["who", "template", "orderType", "rep"]) {
+    $(id).value = store.get(id, id === "template" ? "CUSTOM INK" : "");
+    $(id).addEventListener("input", () => { store.set(id, $(id).value.trim()); refresh(); });
+  }
+  if (!$("who").value || !state.pairing) $("setupDetails").open = true;
+
+  const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`; };
+  $("date").value = today();
+
+  // ---- capability checks
+  function unsupported(msg) { $("unsupported").textContent = msg; $("unsupported").hidden = !msg; }
+  // Two routes to the station: Bluetooth (Android, in range) and the internet relay
+  // (any phone, when the pairing code carried a relay address). Both carry the same
+  // sealed envelopes; neither can read them.
+  const hasBluetooth = !!(window.isSecureContext && navigator.bluetooth);
+  function relayUrl() { return state.pairing && state.pairing.r; }
+  function setRoute(route) {
+    state.route = route === "relay" && relayUrl() ? "relay" : "bluetooth";
+    store.set("route", state.route);
+    $("routeField").hidden = !(relayUrl() && hasBluetooth);
+    for (const b of $("routes").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.route === state.route));
+    $("connectBtn").textContent = state.route === "relay" ? "Check the station" : "Connect to station";
+    $("connectAllBtn").hidden = state.route === "relay";
+    if (!window.isSecureContext) {
+      unsupported("This page must be opened from its https:// address.");
+    } else if (state.route === "bluetooth" && !navigator.bluetooth) {
+      unsupported(/iPhone|iPad/.test(navigator.userAgent)
+        ? "iPhone browsers cannot use Bluetooth from a web page. Pair this phone at a station that uses the relay."
+        : "This browser cannot use Bluetooth. Open this page in Chrome on Android.");
+    } else {
+      unsupported("");
+    }
+    if (state.route === "relay") setConn(state.relayOk ? "Internet" : "Internet route", !!state.relayOk);
+    refresh();
+  }
+  for (const b of $("routes").querySelectorAll("button")) b.onclick = () => setRoute(b.dataset.route);
+  if (hasBluetooth && navigator.bluetooth.getAvailability) {
+    navigator.bluetooth.getAvailability().then((on) => {
+      if (!on && state.route === "bluetooth") unsupported("Turn on Bluetooth on this phone, then reload.");
+    });
+  }
+
+  // ---- inputs
+  $("po").addEventListener("input", () => {
+    $("po").value = $("po").value.replace(/\D/g, "").slice(0, 8);
+    refresh();
+  });
+  $("so").addEventListener("input", () => { $("so").value = $("so").value.replace(/\s/g, "").slice(0, 24); refresh(); });
+  for (const b of $("kinds").querySelectorAll("button")) {
+    b.onclick = () => setKind(b.dataset.kind);
+  }
+  function setKind(kind) {
+    state.kind = kind === "gg" ? "gg" : "receiving";
+    store.set("kind", state.kind);
+    for (const o of $("kinds").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o.dataset.kind === state.kind));
+    $("ggFields").hidden = state.kind !== "gg";
+    $("recvFields").hidden = state.kind === "gg";
+    $("countLabel").textContent = state.kind === "gg" ? "Boxes" : "Cases in this set";
+    refresh();
+  }
+  $("count").addEventListener("input", () => { $("count").value = $("count").value.replace(/\D/g, "").slice(0, 2); refresh(); });
+  $("minus").onclick = () => { $("count").value = Math.max(1, (parseInt($("count").value, 10) || 1) - 1); refresh(); };
+  $("plus").onclick  = () => { $("count").value = Math.min(99, (parseInt($("count").value, 10) || 0) + 1); refresh(); };
+  for (const b of $("parts").querySelectorAll("button")) {
+    b.onclick = () => {
+      state.part = b.dataset.part;
+      for (const o of $("parts").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b));
+      refresh();
+    };
+  }
+
+  function formErrors() {
+    const po = $("po").value, count = parseInt($("count").value, 10);
+    const out = [];
+    if (state.kind === "gg") {
+      if (!$("so").value.trim()) out.push("Enter the sales order number");
+      if (!$("orderType").value.trim()) out.push("Enter the order type");
+      if (!(count >= 1 && count <= 99)) out.push("Boxes must be 1 to 99");
+    } else {
+      if (!/^\d{8}$/.test(po)) out.push("PO must be 8 digits");
+      if (!(count >= 1 && count <= 99)) out.push("Cases must be 1 to 99");
+    }
+    if (!$("who").value.trim()) out.push("Add your name above");
+    if (!state.pairing) out.push("Pair this phone at the station first");
+    if (!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test($("date").value.trim())) out.push("Date as M/D/YYYY");
+    return out;
+  }
+
+  function refresh() {
+    const po = $("po").value;
+    const hint = $("poHint");
+    if (po.length === 8) { hint.textContent = `Group ${groupFor(po)}  ·  label reads ${po}${state.part}`; hint.className = "hint"; }
+    else if (po.length) { hint.textContent = `${8 - po.length} more digit${8 - po.length === 1 ? "" : "s"}`; hint.className = "hint"; }
+    else { hint.textContent = "8 digits, from the vendor label"; hint.className = "hint"; }
+    const linked = state.route === "relay" ? !!relayUrl() : !!state.req;
+    const ready = linked && !state.busy && formErrors().length === 0;
+    $("printBtn").disabled = !ready;
+    $("printBtn").textContent = state.busy ? "Printing…" : `Print ${parseInt($("count").value, 10) || 0} label${$("count").value === "1" ? "" : "s"}`;
+    $("setupSummary").textContent = $("who").value && state.pairing
+      ? `Signed in as ${$("who").value.trim()}` : "Your name and pairing";
+  }
+
+  // ---- Bluetooth
+  function setConn(text, on) { $("conn").textContent = text; $("conn").className = on ? "pill on" : "pill"; }
+
+  async function connect(all) {
+    if (state.route === "relay") return checkRelay();
+    try {
+      const options = all ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
+                          : { filters: [{ services: [SERVICE_UUID] }], optionalServices: [SERVICE_UUID] };
+      state.device = await navigator.bluetooth.requestDevice(options);
+      state.device.addEventListener("gattserverdisconnected", onDisconnect);
+      await attach();
+      const r = await send({ op: "ping" });
+      $("stationInfo").textContent = r.ok
+        ? `${r.station} · printer ${r.printer || "not set"} · this phone: ${r.phone}${r.dry ? " · DRY RUN, nothing prints" : ""}`
+        : r.msg;
+      if (!r.ok) showResult(false, r.msg);
+    } catch (e) {
+      if (e && e.name === "NotFoundError") return; // closed the chooser
+      showResult(false, `Could not connect: ${e.message || e}`);
+      setConn("Not connected", false);
+    }
+    refresh();
+  }
+
+  async function checkRelay() {
+    setConn("Checking…", false);
+    try {
+      const r = await send({ op: "ping" });
+      state.relayOk = r.ok;
+      $("stationInfo").textContent = r.ok
+        ? `${r.station} · printer ${r.printer || "not set"} · this phone: ${r.phone}${r.dry ? " · DRY RUN, nothing prints" : ""}`
+        : r.msg;
+      setConn(r.ok ? "Internet" : "Not reachable", r.ok);
+      if (!r.ok) showResult(false, r.msg, "", "Not connected");
+    } catch (e) {
+      state.relayOk = false;
+      setConn("Not reachable", false);
+      showResult(false, `Could not reach the relay: ${e.message || e}`, "", "Not connected");
+    }
+    refresh();
+  }
+
+  // One envelope to the relay; the relay holds the request until the station answers.
+  async function relayOnce(sealed) {
+    const p = state.pairing;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), REPLY_TIMEOUT_MS + 5000);
+    try {
+      const res = await fetch(`${p.r.replace(/\/$/, "")}/s/${p.s}/job`, {
+        method: "POST", body: sealed, headers: { "Content-Type": "text/plain" }, signal: ctl.signal,
+      });
+      return JSON.parse(await res.text());
+    } finally { clearTimeout(timer); }
+  }
+
+  async function attach() {
+    setConn("Connecting…", false);
+    const server = await state.device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    state.req = await service.getCharacteristic(REQUEST_UUID);
+    state.resp = await service.getCharacteristic(RESPONSE_UUID);
+    state.resp.addEventListener("characteristicvaluechanged", onNotify);
+    await state.resp.startNotifications();
+    setConn(state.device.name || "Connected", true);
+  }
+
+  function onDisconnect() {
+    state.req = null; state.resp = null;
+    setConn("Disconnected", false);
+    refresh();
+  }
+
+  function onNotify(event) {
+    const v = event.target.value;
+    const msg = reasm.feed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    if (!msg) return;
+    let data;
+    try { data = JSON.parse(dec.decode(msg)); } catch { return; }
+    const w = state.waiters.get(data.id);
+    if (w) { state.waiters.delete(data.id); w(data); }
+  }
+
+  function newId() {
+    const r = crypto.getRandomValues(new Uint32Array(2));
+    return Date.now().toString(36) + "-" + r[0].toString(36) + r[1].toString(36);
+  }
+
+  async function writeOnce(sealed) {
+    if (!state.req) await attach();
+    state.number = (state.number + 1) & 0xff;
+    for (const f of splitFrames(sealed, state.number)) {
+      await state.req.writeValueWithResponse(f);
+    }
+  }
+
+  // A reply only counts as success if it opens with this phone's key. An unsealed
+  // reply is a refusal from a station that could not open the request; anyone could
+  // forge one, so it is only ever shown as a failure.
+  async function openReply(data) {
+    const p = state.pairing;
+    if (data && data.c) {
+      const opened = await openEnvelope(data, unb64(p.key), p.s, p.k, "rep");
+      if (!opened) return { ok: false, msg: "The station's reply failed its seal check. Check the station screen." };
+      return JSON.parse(dec.decode(opened));
+    }
+    return { ok: false, msg: (data && data.msg) || "The station refused the request." };
+  }
+
+  // Sends, waits for the matching reply, and retries once over a fresh link.
+  // The station answers a repeated id from memory, so a retry never prints twice.
+  async function send(fields) {
+    const p = state.pairing;
+    if (!p) throw new Error("Pair this phone at the station first");
+    const body = { v: PROTOCOL_VERSION, id: newId(), ts: Date.now(), who: $("who").value.trim(), ...fields };
+    const sealed = await sealEnvelope(unb64(p.key), p.s, p.k, body.id, "req", enc.encode(JSON.stringify(body)));
+    if (state.route === "relay") {
+      // Retried once on a network failure; the same id means the station answers a
+      // repeat from memory, so a retry never prints twice.
+      try { return await openReply(await relayOnce(sealed)); }
+      catch { return await openReply(await relayOnce(sealed)); }
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = new Promise((resolve, reject) => {
+        state.waiters.set(body.id, resolve);
+        setTimeout(() => { if (state.waiters.delete(body.id)) reject(new Error("No answer from the station")); }, REPLY_TIMEOUT_MS);
+      });
+      try {
+        await writeOnce(sealed);
+        return await openReply(await reply);
+      } catch (e) {
+        state.waiters.delete(body.id);
+        if (attempt === 1) throw e;
+        try { if (state.device && !state.device.gatt.connected) await attach(); } catch { throw e; }
+      }
+    }
+  }
+
+  async function print() {
+    const errs = formErrors();
+    if (errs.length) { showResult(false, errs.join(" · ")); return; }
+    state.busy = true; refresh();
+    const po = $("po").value, part = state.part, count = parseInt($("count").value, 10);
+    const gg = state.kind === "gg";
+    const fields = gg
+      ? { op: "print", kind: "gg", so: $("so").value.trim(), order_type: $("orderType").value.trim(),
+          rep: $("rep").value.trim(), count, date: $("date").value.trim() }
+      : { op: "print", kind: "receiving", po, part, count, template: $("template").value.trim(), date: $("date").value.trim() };
+    const label = gg ? `SO#${fields.so} × ${count}` : `${po}${part} × ${count}`;
+    try {
+      const r = await send(fields);
+      showResult(r.ok, r.msg, r.group);
+      addHistory(label, r.ok);
+      if (r.ok) { $("po").value = ""; $("so").value = ""; $("count").value = "1"; navigator.vibrate?.(60); }
+      else navigator.vibrate?.([80, 60, 80]);
+    } catch (e) {
+      showResult(false, `${e.message || e}. Check the station screen before printing again.`);
+      addHistory(label, false);
+    } finally {
+      state.busy = false; refresh();
+    }
+  }
+
+  function showResult(ok, msg, group, title) {
+    const el = $("result");
+    el.className = "result show " + (ok ? "ok" : "bad");
+    el.innerHTML = "";
+    const big = document.createElement("div"); big.className = "big"; big.textContent = title || (ok ? "Printed" : "Not printed");
+    const line = document.createElement("div"); line.textContent = msg || "";
+    el.append(big, line);
+    if (ok && group) { const g = document.createElement("span"); g.className = "group"; g.textContent = `Stage in group ${group}`; el.append(g); }
+  }
+
+  function addHistory(text, ok) {
+    const t = new Date();
+    state.history.unshift({ text, ok, at: `${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}` });
+    state.history = state.history.slice(0, 12);
+    const ol = $("history"); ol.innerHTML = "";
+    for (const h of state.history) {
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.textContent = h.text; if (!h.ok) a.className = "fail";
+      const b = document.createElement("span"); b.className = "t"; b.textContent = (h.ok ? "" : "failed · ") + h.at;
+      li.append(a, b); ol.append(li);
+    }
+  }
+
+  $("connectBtn").onclick = () => connect(false);
+  $("connectAllBtn").onclick = () => connect(true);
+  $("printBtn").onclick = print;
+  setKind(store.get("kind", "receiving"));
+  // The relay is the default whenever the pairing included one: it works anywhere and
+  // needs no device picker. A phone that chose Bluetooth keeps that choice.
+  setRoute(state.justPaired ? "relay" : store.get("route", relayUrl() ? "relay" : "bluetooth"));
+  if (state.justPaired) showResult(true, `This phone is now paired with ${state.pairing.n || "the station"}.`, "", "Paired");
+  if (state.pairError) showResult(false, "That pairing code could not be read. Ask for a new one at the station.", "", "Not paired");
+  $("po").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("printBtn").disabled) print(); });
+  refresh();
+}
+</script>
+</body>
+</html>
