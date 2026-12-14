@@ -47,6 +47,13 @@
   .row { display: flex; gap: 10px; margin-bottom: 14px; }
   .row > * { flex: 1; margin-bottom: 0; }
   .seg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .itemrow { display: grid; grid-template-columns: minmax(0, 1fr) 76px 44px; gap: 6px; margin-bottom: 8px; }
+  .itemrow input.qty { text-align: center; font-weight: 700; }
+  .itemrow button { border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--quiet);
+    font: 600 22px/1 system-ui, sans-serif; min-height: 50px; }
+  .check { display: flex; gap: 10px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 15px;
+    color: var(--ink); font-weight: 500; margin-top: 6px; }
+  .check input { width: 24px; min-height: 24px; height: 24px; }
   .seg.two { grid-template-columns: 1fr 1fr; }
   #ggFields, #recvFields { margin-bottom: 14px; }
   .seg button { min-height: 50px; font: 600 18px/1 system-ui, sans-serif; border-radius: 10px; border: 1.5px solid var(--line);
@@ -144,29 +151,22 @@
       </div>
     </div>
     <div id="recvFields">
-    <div class="field">
-      <label for="po">PO number</label>
-      <input id="po" class="po" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="00000000">
-      <div class="hint" id="poHint">8 digits, from the vendor label</div>
-    </div>
-    <div class="field">
-      <label>Shipment part</label>
-      <div class="seg" id="parts">
-        <button type="button" data-part="" aria-pressed="true">None</button>
-        <button type="button" data-part="A" aria-pressed="false">A</button>
-        <button type="button" data-part="B" aria-pressed="false">B</button>
-        <button type="button" data-part="C" aria-pressed="false">C</button>
-        <button type="button" data-part="D" aria-pressed="false">D</button>
-        <button type="button" data-part="E" aria-pressed="false">E</button>
+      <div class="field" id="itemsField">
+        <label>Item number and quantity</label>
+        <div id="itemRows"></div>
+        <button class="link" id="addItem" type="button">+ Add another item</button>
+        <div class="hint" id="itemSummary"></div>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="manual"> Manual entry: blank item line, each label 1 OF 1</label>
       </div>
     </div>
-    </div>
-    <div class="row">
+    <div class="row" id="countRow">
       <div class="field">
-        <label for="count" id="countLabel">Cases in this set</label>
+        <label for="count" id="countLabel">Boxes</label>
         <div class="stepper">
           <button type="button" id="minus" aria-label="One fewer">&minus;</button>
-          <input id="count" inputmode="numeric" maxlength="2" value="1" aria-label="Cases">
+          <input id="count" inputmode="numeric" maxlength="3" value="1" aria-label="How many">
           <button type="button" id="plus" aria-label="One more">+</button>
         </div>
       </div>
@@ -189,7 +189,7 @@
 <script>
 "use strict";
 // ---- Must match src/label_printer/bridge_protocol.py ----------------------------
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const ENVELOPE_VERSION = 2;
 const SERVICE_UUID  = "67ef6476-65c8-43d8-b5f4-898287355464";
 const REQUEST_UUID  = "35a75690-9341-4d34-aedd-8faf31543b57";
@@ -231,10 +231,19 @@ class Reassembler {
   }
 }
 
-function groupFor(po) {
-  if (!/^\d{5}/.test(po)) return "";
-  const d = Number(po[4]);
-  return d <= 2 ? "0-2" : d <= 5 ? "3-5" : "6-9";
+// Mirrors core.parse_item_list: a token of 3 digits or fewer reads as a quantity there,
+// so an item number like that cannot be sent; anything else the window accepts goes.
+const MAX_COUNT = 999, MAX_ITEM_LENGTH = 24, MAX_ITEMS_PER_JOB = 50;
+function itemProblem(item) {
+  if (!item) return "One of the item lines is empty";
+  if (item.length > MAX_ITEM_LENGTH) return `Item numbers are ${MAX_ITEM_LENGTH} characters at most`;
+  if (item.includes(",")) return "Put each item number on its own line, without commas";
+  if (/^\d{1,3}$/.test(item)) return `${item} is too short: 3 digits or fewer reads as a quantity`;
+  return "";
+}
+function describeItems(items) {
+  const total = items.reduce((n, [, c]) => n + c, 0);
+  return `${items.map(([i, c]) => `${i} ×${c}`).join(", ")} · ${total} label${total === 1 ? "" : "s"}`;
 }
 
 // ---- Sealed envelopes: must match src/label_printer/envelope.py ------------------
@@ -274,7 +283,7 @@ async function openEnvelope(data, keyBytes, st, kid, dir) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { splitFrames, Reassembler, groupFor, b64, unb64, sealEnvelope, openEnvelope };
+  module.exports = { splitFrames, Reassembler, itemProblem, describeItems, b64, unb64, sealEnvelope, openEnvelope };
 }
 // ---------------------------------------------------------------------------------
 
@@ -363,10 +372,47 @@ if (typeof document !== "undefined") {
   }
 
   // ---- inputs
-  $("po").addEventListener("input", () => {
-    $("po").value = $("po").value.replace(/\D/g, "").slice(0, 8);
-    refresh();
-  });
+  // ---- item rows: one item number and its quantity per row, as many rows as needed
+  state.items = [{ item: "", count: 1 }];
+  function renderItems() {
+    const host = $("itemRows");
+    host.textContent = "";
+    state.items.forEach((row, i) => {
+      const line = document.createElement("div"); line.className = "itemrow";
+      const item = document.createElement("input");
+      item.maxLength = MAX_ITEM_LENGTH; item.autocomplete = "off"; item.value = row.item;
+      item.placeholder = i === 0 ? "Item number" : "Another item number";
+      item.setAttribute("aria-label", `Item number ${i + 1}`);
+      item.oninput = () => { row.item = item.value.trim(); refresh(); };
+      item.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } };
+      const qty = document.createElement("input");
+      qty.className = "qty"; qty.inputMode = "numeric"; qty.maxLength = 3; qty.value = String(row.count);
+      qty.setAttribute("aria-label", `Quantity for item ${i + 1}`);
+      qty.oninput = () => { qty.value = qty.value.replace(/\D/g, "").slice(0, 3); row.count = parseInt(qty.value, 10) || 0; refresh(); };
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", `Remove item ${i + 1}`);
+      remove.disabled = state.items.length === 1;
+      remove.onclick = () => { state.items.splice(i, 1); renderItems(); refresh(); };
+      line.append(item, qty, remove);
+      host.append(line);
+    });
+  }
+  function addItem() {
+    if (state.items.length >= MAX_ITEMS_PER_JOB) return;
+    state.items.push({ item: "", count: 1 });
+    renderItems(); refresh();
+    const inputs = $("itemRows").querySelectorAll("input:not(.qty)");
+    inputs[inputs.length - 1].focus();
+  }
+  $("addItem").onclick = addItem;
+  $("manual").onchange = () => { $("itemsField").hidden = $("manual").checked; applyCountRow(); refresh(); };
+  function applyCountRow() {
+    const manual = state.kind === "receiving" && $("manual").checked;
+    $("countRow").hidden = state.kind === "receiving" && !manual;
+    $("countLabel").textContent = state.kind === "gg" ? "Boxes" : "Blank labels";
+  }
+  renderItems();
+
   $("so").addEventListener("input", () => { $("so").value = $("so").value.replace(/\s/g, "").slice(0, 24); refresh(); });
   for (const b of $("kinds").querySelectorAll("button")) {
     b.onclick = () => setKind(b.dataset.kind);
@@ -377,30 +423,37 @@ if (typeof document !== "undefined") {
     for (const o of $("kinds").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o.dataset.kind === state.kind));
     $("ggFields").hidden = state.kind !== "gg";
     $("recvFields").hidden = state.kind === "gg";
-    $("countLabel").textContent = state.kind === "gg" ? "Boxes" : "Cases in this set";
+    applyCountRow();
     refresh();
   }
-  $("count").addEventListener("input", () => { $("count").value = $("count").value.replace(/\D/g, "").slice(0, 2); refresh(); });
+  $("count").addEventListener("input", () => { $("count").value = $("count").value.replace(/\D/g, "").slice(0, 3); refresh(); });
   $("minus").onclick = () => { $("count").value = Math.max(1, (parseInt($("count").value, 10) || 1) - 1); refresh(); };
-  $("plus").onclick  = () => { $("count").value = Math.min(99, (parseInt($("count").value, 10) || 0) + 1); refresh(); };
-  for (const b of $("parts").querySelectorAll("button")) {
-    b.onclick = () => {
-      state.part = b.dataset.part;
-      for (const o of $("parts").querySelectorAll("button")) o.setAttribute("aria-pressed", String(o === b));
-      refresh();
-    };
+  $("plus").onclick  = () => { $("count").value = Math.min(MAX_COUNT, (parseInt($("count").value, 10) || 0) + 1); refresh(); };
+
+  function receivingItems() {
+    return state.items.map((r) => [r.item.trim(), r.count]);
+  }
+  function labelTotal() {
+    if (state.kind === "gg" || $("manual").checked) return parseInt($("count").value, 10) || 0;
+    return receivingItems().reduce((n, [, c]) => n + c, 0);
   }
 
   function formErrors() {
-    const po = $("po").value, count = parseInt($("count").value, 10);
+    const count = parseInt($("count").value, 10);
     const out = [];
     if (state.kind === "gg") {
       if (!$("so").value.trim()) out.push("Enter the sales order number");
       if (!$("orderType").value.trim()) out.push("Enter the order type");
-      if (!(count >= 1 && count <= 99)) out.push("Boxes must be 1 to 99");
+      if (!(count >= 1 && count <= MAX_COUNT)) out.push(`Boxes must be 1 to ${MAX_COUNT}`);
+    } else if ($("manual").checked) {
+      if (!(count >= 1 && count <= MAX_COUNT)) out.push(`Blank labels must be 1 to ${MAX_COUNT}`);
     } else {
-      if (!/^\d{8}$/.test(po)) out.push("PO must be 8 digits");
-      if (!(count >= 1 && count <= 99)) out.push("Cases must be 1 to 99");
+      for (const [item, c] of receivingItems()) {
+        const problem = itemProblem(item);
+        if (problem) { out.push(problem); break; }
+        if (!(c >= 1 && c <= MAX_COUNT)) { out.push(`The quantity for ${item} must be 1 to ${MAX_COUNT}`); break; }
+      }
+      if (labelTotal() > MAX_COUNT) out.push(`That is ${labelTotal()} labels. One job prints ${MAX_COUNT} at most`);
     }
     if (!$("who").value.trim()) out.push("Add your name above");
     if (!state.pairing) out.push("Pair this phone at the station first");
@@ -409,15 +462,15 @@ if (typeof document !== "undefined") {
   }
 
   function refresh() {
-    const po = $("po").value;
-    const hint = $("poHint");
-    if (po.length === 8) { hint.textContent = `Group ${groupFor(po)}  ·  label reads ${po}${state.part}`; hint.className = "hint"; }
-    else if (po.length) { hint.textContent = `${8 - po.length} more digit${8 - po.length === 1 ? "" : "s"}`; hint.className = "hint"; }
-    else { hint.textContent = "8 digits, from the vendor label"; hint.className = "hint"; }
+    const items = receivingItems();
+    const problems = items.filter(([i]) => i).map(([i]) => itemProblem(i)).filter(Boolean);
+    $("itemSummary").textContent = problems[0] || (items.every(([i]) => i) ? describeItems(items) : "");
+    $("itemSummary").className = problems.length ? "hint bad" : "hint";
     const linked = state.route === "relay" ? !!relayUrl() : !!state.req;
     const ready = linked && !state.busy && formErrors().length === 0;
     $("printBtn").disabled = !ready;
-    $("printBtn").textContent = state.busy ? "Printing…" : `Print ${parseInt($("count").value, 10) || 0} label${$("count").value === "1" ? "" : "s"}`;
+    const total = labelTotal();
+    $("printBtn").textContent = state.busy ? "Printing…" : `Print ${total} label${total === 1 ? "" : "s"}`;
     $("setupSummary").textContent = $("who").value && state.pairing
       ? `Signed in as ${$("who").value.trim()}` : "Your name and pairing";
   }
@@ -569,18 +622,25 @@ if (typeof document !== "undefined") {
     const errs = formErrors();
     if (errs.length) { showResult(false, errs.join(" · ")); return; }
     state.busy = true; refresh();
-    const po = $("po").value, part = state.part, count = parseInt($("count").value, 10);
-    const gg = state.kind === "gg";
+    const count = parseInt($("count").value, 10);
+    const gg = state.kind === "gg", manual = !gg && $("manual").checked;
+    const date = $("date").value.trim(), template = $("template").value.trim();
     const fields = gg
       ? { op: "print", kind: "gg", so: $("so").value.trim(), order_type: $("orderType").value.trim(),
-          rep: $("rep").value.trim(), count, date: $("date").value.trim() }
-      : { op: "print", kind: "receiving", po, part, count, template: $("template").value.trim(), date: $("date").value.trim() };
-    const label = gg ? `SO#${fields.so} × ${count}` : `${po}${part} × ${count}`;
+          rep: $("rep").value.trim(), count, date }
+      : manual
+        ? { op: "print", kind: "receiving", manual: true, count, template, date }
+        : { op: "print", kind: "receiving", items: receivingItems(), template, date };
+    const label = gg ? `SO#${fields.so} × ${count}` : manual ? `Blank × ${count}` : describeItems(fields.items);
     try {
       const r = await send(fields);
-      showResult(r.ok, r.msg, r.group);
+      showResult(r.ok, r.msg);
       addHistory(label, r.ok);
-      if (r.ok) { $("po").value = ""; $("so").value = ""; $("count").value = "1"; navigator.vibrate?.(60); }
+      if (r.ok) {
+        $("so").value = ""; $("count").value = "1";
+        state.items = [{ item: "", count: 1 }]; renderItems();
+        navigator.vibrate?.(60);
+      }
       else navigator.vibrate?.([80, 60, 80]);
     } catch (e) {
       showResult(false, `${e.message || e}. Check the station screen before printing again.`);
@@ -622,7 +682,6 @@ if (typeof document !== "undefined") {
   setRoute(state.justPaired ? "relay" : store.get("route", relayUrl() ? "relay" : "bluetooth"));
   if (state.justPaired) showResult(true, `This phone is now paired with ${state.pairing.n || "the station"}.`, "", "Paired");
   if (state.pairError) showResult(false, "That pairing code could not be read. Ask for a new one at the station.", "", "Not paired");
-  $("po").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("printBtn").disabled) print(); });
   refresh();
 }
 </script>
