@@ -540,8 +540,14 @@ if (typeof document !== "undefined") {
     if (state.route === "relay") {
       // Retried once on a network failure; the same id means the station answers a
       // repeat from memory, so a retry never prints twice.
-      try { return await openReply(await relayOnce(sealed)); }
-      catch { return await openReply(await relayOnce(sealed)); }
+      let data;
+      try { data = await relayOnce(sealed); }
+      catch { data = await relayOnce(sealed); }
+      const r = await openReply(data);
+      // A sealed answer proves the station is reachable; a plain refusal says it is not.
+      state.relayOk = !!(data && data.c);
+      setConn(state.relayOk ? "Internet" : "Not reachable", state.relayOk);
+      return r;
     }
     for (let attempt = 0; attempt < 2; attempt++) {
       const reply = new Promise((resolve, reject) => {
