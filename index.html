@@ -104,6 +104,7 @@
       <div class="field">
         <label>Station pairing</label>
         <div class="hint" id="pairInfo">Not paired. At the station, run Label_Bridge --pair with this phone's name, then scan the code with this phone's camera.</div>
+        <div class="hint">The pairing is kept by this browser on this phone. A Private tab, or clearing the browser's data, forgets it.</div>
         <button class="link" id="unpairBtn" type="button" hidden>Forget this pairing</button>
       </div>
       <div class="field">
@@ -350,10 +351,15 @@ if (typeof document !== "undefined") {
     store.set("route", state.route);
     $("routeField").hidden = !(relayUrl() && hasBluetooth);
     for (const b of $("routes").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.route === state.route));
-    $("connectBtn").textContent = state.route === "relay" ? "Check the station" : "Connect to station";
-    $("connectAllBtn").hidden = state.route === "relay";
+    $("connectBtn").textContent = !state.pairing ? "Pair this phone first"
+      : state.route === "relay" ? "Check the station" : "Connect to station";
+    $("connectBtn").disabled = !state.pairing;
+    $("connectAllBtn").hidden = state.route === "relay" || !state.pairing;
     if (!window.isSecureContext) {
       unsupported("This page must be opened from its https:// address.");
+    } else if (!state.pairing) {
+      unsupported("This phone is not paired. At the station, run Label_Bridge --pair with this phone's name, "
+        + "then scan the code with this phone's camera. Use a normal browser tab: a Private tab forgets the pairing when it closes.");
     } else if (state.route === "bluetooth" && !navigator.bluetooth) {
       unsupported(/iPhone|iPad/.test(navigator.userAgent)
         ? "iPhone browsers cannot use Bluetooth from a web page. Pair this phone at a station that uses the relay."
@@ -479,7 +485,9 @@ if (typeof document !== "undefined") {
   function setConn(text, on) { $("conn").textContent = text; $("conn").className = on ? "pill on" : "pill"; }
 
   async function connect(all) {
+    if (!state.pairing) return;
     if (state.route === "relay") return checkRelay();
+    if (!navigator.bluetooth) { showResult(false, "This browser cannot use Bluetooth.", "", "Not connected"); return; }
     try {
       const options = all ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
                           : { filters: [{ services: [SERVICE_UUID] }], optionalServices: [SERVICE_UUID] };
