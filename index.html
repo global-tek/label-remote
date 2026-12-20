@@ -690,7 +690,15 @@ if (typeof document !== "undefined") {
   // The relay is the default whenever the pairing included one: it works anywhere and
   // needs no device picker. A phone that chose Bluetooth keeps that choice.
   setRoute(state.justPaired ? "relay" : store.get("route", relayUrl() ? "relay" : "bluetooth"));
-  if (state.justPaired) showResult(true, `This phone is now paired with ${state.pairing.n || "the station"}.`, "", "Paired");
+  if (state.justPaired) {
+    // "Your name" is kept by this browser and survives a new pairing, so say which name
+    // jobs will carry, and open the box where it can be changed.
+    const who = $("who").value.trim();
+    $("setupDetails").open = true;
+    const note = who ? `Jobs from this phone are sent as "${who}". If that is not you, change Your name above.`
+                     : "Enter your name above before sending a job.";
+    showResult(true, `This phone is now paired with ${state.pairing.n || "the station"}. ${note}`, "", "Paired");
+  }
   if (state.pairError) showResult(false, "That pairing code could not be read. Ask for a new one at the station.", "", "Not paired");
   refresh();
 }
