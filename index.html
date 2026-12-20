@@ -105,7 +105,7 @@
       </div>
       <div class="field">
         <label>Station pairing</label>
-        <div class="hint" id="pairInfo">Not paired. Ask whoever runs the station to pair it (Label Printer, Phone Printing, Pair a phone), then scan the code with this phone's camera.</div>
+        <div class="hint" id="pairInfo">Not paired. Ask whoever runs the station to pair it (Label Printer, Advanced, Remote Printing, Pair a phone), then scan the code with this phone's camera.</div>
         <div class="hint">The pairing is kept by this browser on this phone. A Private tab, or clearing the browser's data, forgets it.</div>
         <button class="link" id="unpairBtn" type="button" hidden>Forget this pairing</button>
       </div>
@@ -326,7 +326,7 @@ if (typeof document !== "undefined") {
     const p = state.pairing;
     $("pairInfo").textContent = p
       ? `Paired with ${p.n || "station " + p.s} as "${p.p || "this phone"}".`
-      : "Not paired. Ask whoever runs the station to pair it (Label Printer, Phone Printing, Pair a phone), then scan the code with this phone's camera.";
+      : "Not paired. Ask whoever runs the station to pair it (Label Printer, Advanced, Remote Printing, Pair a phone), then scan the code with this phone's camera.";
     $("unpairBtn").hidden = !p;
   }
   showPairing();
@@ -360,7 +360,7 @@ if (typeof document !== "undefined") {
     if (!window.isSecureContext) {
       unsupported("This page must be opened from its https:// address.");
     } else if (!state.pairing) {
-      unsupported("This phone is not paired. Ask whoever runs the station to pair it (Label Printer, Phone Printing, Pair a phone), "
+      unsupported("This phone is not paired. Ask whoever runs the station to pair it (Label Printer, Advanced, Remote Printing, Pair a phone), "
         + "then scan the code with this phone's camera. Use a normal browser tab: a Private tab forgets the pairing when it closes.");
     } else if (state.route === "bluetooth" && !navigator.bluetooth) {
       unsupported(/iPhone|iPad/.test(navigator.userAgent)
