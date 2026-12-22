@@ -85,6 +85,27 @@
   ol.history li:first-child { border-top: 0; }
   ol.history .t { color: var(--quiet); font-variant-numeric: tabular-nums; }
   .fail { color: var(--bad); }
+  /* Check an order (order_desk.py at the station) */
+  .seg.letters { grid-template-columns: repeat(6, 1fr); }
+  .ships { margin-top: 12px; }
+  .ships button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
+    padding: 10px 12px; margin-bottom: 8px; border: 1.5px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--ink); font: 15px/1.3 system-ui, sans-serif; }
+  .ships button[aria-pressed="true"] { border-color: var(--brand); background: var(--accent); }
+  .ships button:disabled { opacity: 0.6; }
+  .ships .pcs { font-weight: 700; font-size: 18px; }
+  .ships .sub { grid-column: 1 / -1; color: var(--quiet); font-size: 13px; }
+  .orderout { margin-top: 12px; }
+  .orderout .big { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .note { border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 15px; }
+  .note.ok { background: var(--ok-bg); color: var(--ok); }
+  .note.bad { background: var(--bad-bg); color: var(--bad); }
+  .note.warn { background: var(--warn-bg); color: var(--warn); }
+  .circled { display: inline-flex; align-items: center; justify-content: center; min-width: 88px; height: 88px;
+    padding: 0 16px; margin: 10px 0 2px; border: 3px solid currentColor; border-radius: 999px;
+    font: 800 36px/1 system-ui, sans-serif; }
+  .btn.danger { background: var(--bad); color: #fff; }
+  .btn + .btn { margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -130,6 +151,40 @@
   </section>
 
   <div id="result" class="result" role="status" aria-live="polite"></div>
+
+  <section class="card" id="orderCard" hidden>
+    <div class="field">
+      <label for="orderPo">Check an order: PO from the case</label>
+      <input id="orderPo" class="po" maxlength="10" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="91488642B">
+      <div class="hint" id="orderPoHint">8 digits. Add the part letter, or tap it below.</div>
+    </div>
+    <div class="field">
+      <label>Part letter</label>
+      <div class="seg letters" id="letters">
+        <button type="button" data-letter="A" aria-pressed="false">A</button>
+        <button type="button" data-letter="B" aria-pressed="false">B</button>
+        <button type="button" data-letter="C" aria-pressed="false">C</button>
+        <button type="button" data-letter="D" aria-pressed="false">D</button>
+        <button type="button" data-letter="E" aria-pressed="false">E</button>
+        <button type="button" data-letter="F" aria-pressed="false">F</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="orderUnits">Pieces counted</label>
+        <input id="orderUnits" inputmode="numeric" maxlength="5" placeholder="Optional">
+      </div>
+      <div class="field">
+        <label for="orderTrk">UPS tracking</label>
+        <input id="orderTrk" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="Optional: 1Z…">
+      </div>
+    </div>
+    <button class="btn secondary" id="scanBtn" type="button" hidden>Scan the UPS label</button>
+    <button class="btn" id="checkBtn" type="button">Check order</button>
+    <div id="orderOut" class="orderout" role="status" aria-live="polite"></div>
+  </section>
 
   <section class="card">
     <div class="field">
@@ -497,6 +552,7 @@ if (typeof document !== "undefined") {
       state.device.addEventListener("gattserverdisconnected", onDisconnect);
       await attach();
       const r = await send({ op: "ping" });
+      noteStation(r);
       $("stationInfo").textContent = r.ok
         ? `${r.station} · printer ${r.printer || "not set"} · this phone: ${r.phone}${r.dry ? " · DRY RUN, nothing prints" : ""}`
         : r.msg;
@@ -513,6 +569,7 @@ if (typeof document !== "undefined") {
     setConn("Checking…", false);
     try {
       const r = await send({ op: "ping" });
+      noteStation(r);
       state.relayOk = r.ok;
       $("stationInfo").textContent = r.ok
         ? `${r.station} · printer ${r.printer || "not set"} · this phone: ${r.phone}${r.dry ? " · DRY RUN, nothing prints" : ""}`
@@ -682,6 +739,206 @@ if (typeof document !== "undefined") {
       li.append(a, b); ol.append(li);
     }
   }
+
+  // ---- Check an order: the station reads Custom Ink's Blanks page (order_desk.py)
+  state.order = { letter: "", pick: "", last: null, busy: false };
+  $("orderCard").hidden = store.get("orders", "") !== "1";
+  function noteStation(r) {
+    if (!r || !r.ok) return;
+    store.set("orders", r.orders ? "1" : "");
+    $("orderCard").hidden = !r.orders;
+  }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function note(kind, text, title) {
+    const n = el("div", "note " + kind);
+    if (title) n.append(el("div", "big", title));
+    n.append(el("div", "", text));
+    return n;
+  }
+  function orderPo() {
+    const m = /^(\d{8})([A-Z]?)$/.exec($("orderPo").value.replace(/[\s-]/g, "").toUpperCase());
+    return m ? { po: m[1], letter: m[2] } : null;
+  }
+  function currentLetter() { const p = orderPo(); return (p && p.letter) || state.order.letter; }
+  function pressLetter(letter) {
+    state.order.letter = letter;
+    for (const b of $("letters").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.letter === letter));
+  }
+  for (const b of $("letters").querySelectorAll("button")) {
+    b.onclick = () => {
+      const letter = state.order.letter === b.dataset.letter ? "" : b.dataset.letter;
+      pressLetter(letter);
+      const p = orderPo();   // keep the PO box and the buttons saying the same thing
+      if (p) $("orderPo").value = p.po + letter;
+      state.order.last = null;
+    };
+  }
+  $("orderPo").addEventListener("input", () => {
+    $("orderPo").value = $("orderPo").value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 9);
+    const p = orderPo();
+    if (p && p.letter) pressLetter(p.letter);
+    $("orderPoHint").className = "hint";
+    $("orderPoHint").textContent = "8 digits. Add the part letter, or tap it below.";
+  });
+  $("orderUnits").addEventListener("input", () => { $("orderUnits").value = $("orderUnits").value.replace(/\D/g, "").slice(0, 5); });
+
+  function orderFields(op, extra) {
+    const p = orderPo();
+    const fields = { op, po: p.po, letter: currentLetter() };
+    const units = parseInt($("orderUnits").value, 10);
+    if (units > 0) fields.units = units;
+    const trk = $("orderTrk").value.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+    if (trk) fields.trk = trk;
+    return { ...fields, ...extra };
+  }
+  async function orderSend(op, extra) {
+    const out = $("orderOut");
+    if (!orderPo()) {
+      $("orderPoHint").className = "hint bad";
+      $("orderPoHint").textContent = "A PO is 8 digits (91488642), optionally with its part letter.";
+      return null;
+    }
+    if (!$("who").value.trim()) { out.textContent = ""; out.append(note("bad", "Add your name above first.")); return null; }
+    if (state.order.busy) return null;
+    state.order.busy = true;
+    $("checkBtn").disabled = true;
+    $("checkBtn").textContent = op === "check" ? "Checking the portal…" : "Sending…";
+    try {
+      return await send(orderFields(op, extra));
+    } catch (e) {
+      out.textContent = "";
+      out.append(note("bad", `${e.message || e}. Try again.`, "No answer"));
+      return null;
+    } finally {
+      state.order.busy = false;
+      $("checkBtn").disabled = false;
+      $("checkBtn").textContent = "Check order";
+    }
+  }
+  function circle(units, text) {
+    const box = el("div");
+    box.append(el("div", "circled", String(units)), el("div", "hint", `Write on the worksheet: ${text}`));
+    return box;
+  }
+
+  async function checkOrder() {
+    state.order.pick = "";
+    const r = await orderSend("check");
+    if (!r) return;
+    state.order.last = r;
+    renderOrder(r);
+    addHistory(`Check ${r.po || orderPo().po}${r.letter || currentLetter()}`, r.ok);
+  }
+
+  function renderOrder(r) {
+    const out = $("orderOut");
+    out.textContent = "";
+    if (r.found === "none") {
+      out.append(note(r.listed ? "warn" : "bad", r.msg, r.why === "no_blanks" ? "No blank shipments" : "Does not exist"));
+      if (!r.listed) {
+        const b = el("button", "btn danger", "Add to Does Not Exist list");
+        b.type = "button"; b.onclick = listDne;
+        out.append(b);
+      }
+      return;
+    }
+    if (r.found !== "order") {
+      out.append(note("bad", r.msg, r.found === "signin" ? "Portal login expired" : "Not checked"));
+      return;
+    }
+    const titles = { matched: "Found", already: "Already recorded", choose: "Pick the shipment" };
+    out.append(note(!r.ok ? "bad" : r.outcome === "choose" ? "warn" : "ok", r.msg, titles[r.outcome] || ""));
+    for (const w of (r.warn || []).slice(r.outcome === "choose" ? 1 : 0)) out.append(note("warn", w));
+    if (r.status) out.append(el("div", "hint", r.status));
+    if (!state.order.pick && r.ship && r.outcome === "matched") state.order.pick = r.ship;
+    const list = el("div", "ships");
+    for (const s of r.ships || []) {
+      const b = el("button");
+      b.type = "button";
+      const taken = s.part && s.part !== (r.letter || "");
+      b.disabled = r.outcome === "already" || taken || (r.outcome === "choose" && !s.pick);
+      b.setAttribute("aria-pressed", String(s.id === (r.outcome === "already" ? r.ship : state.order.pick)));
+      b.append(el("span", "", `Shipment ${s.n}${s.by ? " · " + s.by : ""}`), el("span", "pcs", `${s.pcs} ${s.pcs === 1 ? "pc" : "pcs"}`));
+      const bits = [];
+      if (s.ref) bits.push(`conf ${s.ref}`);
+      bits.push(s.trk ? `UPS …${s.trk}` : "no tracking");
+      if (s.rcv) bits.push("received in the portal");
+      if (s.part) bits.push(`part ${s.part}`);
+      if (s.col && s.col.length) bits.push(s.col.map(([c, n]) => `${c} ${n}`).join(", "));
+      b.append(el("span", "sub", bits.join(" · ")));
+      b.onclick = () => { state.order.pick = s.id; renderOrder(state.order.last); };
+      list.append(b);
+    }
+    out.append(list);
+    if (r.outcome === "already") {
+      if (r.num) out.append(circle(r.units, r.num));
+      return;
+    }
+    const rec = el("button", "btn", r.letter ? `Record part ${r.letter}` : "Record this case");
+    rec.type = "button";
+    rec.disabled = !state.order.pick;
+    rec.onclick = recordPart;
+    out.append(rec);
+  }
+
+  async function recordPart() {
+    const r = await orderSend("receive", { ship: state.order.pick });
+    if (!r) return;
+    addHistory(`Part ${r.po || orderPo().po}${r.letter || currentLetter()}`, r.ok);
+    const out = $("orderOut");
+    if (!r.ok && r.ships) { state.order.last = r; renderOrder(r); return; }
+    out.textContent = "";
+    if (!r.ok) { out.append(note("bad", r.msg, "Not recorded")); return; }
+    out.append(note("ok", r.msg, r.done ? "Complete: stage together" : "Recorded"));
+    if (r.num) out.append(circle(r.units, r.num));
+    navigator.vibrate?.(60);
+  }
+
+  async function listDne() {
+    const p = orderPo();
+    const r = await orderSend("dne");
+    if (!r) return;
+    addHistory(`DNE ${p.po}${currentLetter()}`, r.ok);
+    $("orderOut").textContent = "";
+    $("orderOut").append(note(r.ok ? "warn" : "bad", r.msg, r.ok ? "On the Does Not Exist list" : "Not listed"));
+  }
+
+  // Camera scanning where the browser can read barcodes itself (Chrome on Android):
+  // the worksheet's Code 39 fills the PO, a UPS label's 1Z number fills the tracking.
+  if ("BarcodeDetector" in window && navigator.mediaDevices) $("scanBtn").hidden = false;
+  $("scanBtn").onclick = async () => {
+    const out = $("orderOut");
+    let stream;
+    try {
+      const detector = new BarcodeDetector({ formats: ["code_128", "code_39"] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const video = el("video");
+      video.setAttribute("playsinline", ""); video.muted = true; video.srcObject = stream;
+      video.style.width = "100%"; video.style.borderRadius = "10px";
+      out.textContent = ""; out.append(video, el("div", "hint", "Point at the UPS label or the worksheet barcode."));
+      await video.play();
+      const started = Date.now();
+      while (Date.now() - started < 20000) {
+        for (const code of await detector.detect(video)) {
+          const text = (code.rawValue || "").replace(/\*/g, "").trim().toUpperCase();
+          if (/^1Z[0-9A-Z]{16}$/.test(text)) { $("orderTrk").value = text; out.textContent = ""; return; }
+          if (/^\d{8}$/.test(text)) { $("orderPo").value = text + state.order.letter; out.textContent = ""; return; }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      out.textContent = ""; out.append(note("warn", "Nothing read. Type it instead."));
+    } catch (e) {
+      out.textContent = ""; out.append(note("bad", `The camera could not be used: ${e.message || e}`));
+    } finally {
+      if (stream) for (const t of stream.getTracks()) t.stop();
+    }
+  };
+  $("checkBtn").onclick = checkOrder;
 
   $("connectBtn").onclick = () => connect(false);
   $("connectAllBtn").onclick = () => connect(true);
